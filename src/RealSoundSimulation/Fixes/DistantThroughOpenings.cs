@@ -32,6 +32,7 @@ namespace RealSoundSimulation.Fixes
             public BetterSource Src;
             public Vector3 Orig, Written, Dir = Vector3.forward;
             public float Raw = 1f, WrittenF = -1f, Gain = 1f, T = 1f, Seen, NextCalc, Dist;
+            public float Agree = 1f, Trust = 1f; public bool Floor; // 0.9.4 steady in open spaces
         }
 
         private static readonly Dictionary<BetterSource, M> Managed = new Dictionary<BetterSource, M>();
@@ -58,6 +59,8 @@ namespace RealSoundSimulation.Fixes
         // started 80 m+ away at a point the room map doesn't know (off the map, the same test as fix 4) is taken in the
         // frame it starts: position and gain set at once, and the volume the game just set scaled by the gain.
         public static int CaughtAtStart;
+        public static long SteadyN; public static double TrustSum; // 0.9.4: how far the steady rule let sounds move (summary)
+        private const float MaxLiftDeg = 30f, FloorCheckAboveDeg = 8f, FloorCheckM = 30f;
         private static readonly AccessTools.FieldRef<SpatialAudioSystem, AudioRoomStorage> StorageRef =
             AccessTools.FieldRefAccess<SpatialAudioSystem, AudioRoomStorage>("_audioRoomStorage");
 
@@ -109,12 +112,12 @@ namespace RealSoundSimulation.Fixes
             catch (Exception e) { DiagRunner.ReportOnce("9k catch at start", e); }
         }
 
-        private static float Enc() => float.IsNaN(AmbienceMix.V2Level) ? AcousticProbe.Enclosed : AmbienceMix.V2Indoor;
+        internal static float Enc() => float.IsNaN(AmbienceMix.V2Level) ? AcousticProbe.Enclosed : AmbienceMix.V2Indoor;
 
         public static void Reset()
         {
             foreach (M m in Managed.Values) Release(m);
-            Managed.Clear(); Moved = 0; MaxAtOnce = 0; _nextRow = 0f; CaughtAtStart = 0; Dropped = 0;
+            Managed.Clear(); Moved = 0; MaxAtOnce = 0; _nextRow = 0f; CaughtAtStart = 0; Dropped = 0; SteadyN = 0; TrustSum = 0;
         }
 
         // From fix 4's postfix, for a container whose room is invalid (off the map): take its far sources.
@@ -202,7 +205,8 @@ namespace RealSoundSimulation.Fixes
                         a != null ? DiagLog.F(a.volume, "0.0000") : "", DiagLog.F(m.Src.OcclusionVolumeFactor, "0.0000"),
                         a != null && a.outputAudioMixerGroup != null ? DiagLog.Csv(a.outputAudioMixerGroup.name) : "",
                         a != null ? DiagLog.F(a.spatialBlend) : "", a != null ? (a.spatialize ? "1" : "0") : "",
-                        a != null ? DiagLog.F(a.reverbZoneMix) : "", a != null && a.isPlaying ? "1" : "0"));
+                        a != null ? DiagLog.F(a.reverbZoneMix) : "", a != null && a.isPlaying ? "1" : "0",
+                        DiagLog.F(m.Agree), DiagLog.F(m.Trust), m.Floor ? "1" : "0"));
                 }
             }
             foreach (BetterSource b in Gone) Managed.Remove(b);
@@ -226,20 +230,52 @@ namespace RealSoundSimulation.Fixes
             {
                 Vector3 s = new Vector3(trueDir.x, 0f, trueDir.z);
                 s = s.sqrMagnitude > 1e-6f ? s.normalized : Vector3.forward;
-                m.T = AcousticProbe.Through(s, out m.Dir);
+                if (Plugin.SteadyOpenSpaces.Value)
+                {
+                    // 0.9.4: averaged per bearing over ~1 s; moved only as far as the paths agree, unless a floor is in the way
+                    // (then the sound must come round by the stairs or the edge, whatever the paths say). The floor test only
+                    // when the source is more than 8 deg up or down: lower, the line just meets the ground out in the open.
+                    m.T = AcousticProbe.ThroughSteady(s, out m.Dir, out m.Agree);
+                    m.Floor = Mathf.Abs(trueDir.y) > Mathf.Sin(FloorCheckAboveDeg * Mathf.Deg2Rad) && AcousticProbe.FloorBetween(lt.position, m.Orig, FloorCheckM);
+                    m.Trust = m.Floor ? 1f : AcousticProbe.SteadyTrust(m.Agree);
+                }
+                else { m.T = AcousticProbe.Through(s, out m.Dir); m.Agree = 1f; m.Trust = 1f; m.Floor = false; }
                 m.NextCalc = Time.time + 0.1f;
             }
             float w = Mathf.Clamp01(enc);
-            Vector3 dir = Vector3.Slerp(trueDir, m.Dir, w).normalized;
+            Vector3 dir;
+            if (Plugin.SteadyOpenSpaces.Value)
+            {
+                // 0.9.4: never more than 30 deg above or below where it really is (openings above pulled it up to 85 deg, where the
+                // ears can't tell left from right)
+                dir = Vector3.Slerp(trueDir, LimitHeight(m.Dir, trueDir, MaxLiftDeg), w * m.Trust).normalized;
+                if (w > 0.05f) { SteadyN++; TrustSum += m.Trust; }
+            }
+            else dir = Vector3.Slerp(trueDir, m.Dir, w).normalized;
             m.Gain = Mathf.Lerp(1f, Mathf.Sqrt(Mathf.Clamp01(m.T)), w);
             m.Written = lt.position + dir * m.Dist;
             m.Src.Position = m.Written;
             return 1;
         }
 
-        public const string Header ="t,source,distanceM,trueAz,heardAz,transmission,gain,enclosed,clip,heardEl,outVolume,occlFactor,mixer,spatialBlend,spatialize,reverbZoneMix,playing";
+        // 0.9.4: dir's elevation kept within maxDeg of the true direction's, its compass bearing kept
+        private static Vector3 LimitHeight(Vector3 dir, Vector3 trueDir, float maxDeg)
+        {
+            float el = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg, tel = Mathf.Asin(Mathf.Clamp(trueDir.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float lim = Mathf.Clamp(el, tel - maxDeg, tel + maxDeg);
+            if (Mathf.Abs(lim - el) < 0.01f) return dir;
+            Vector3 h = new Vector3(dir.x, 0f, dir.z);
+            if (h.sqrMagnitude < 1e-6f) h = new Vector3(trueDir.x, 0f, trueDir.z);
+            if (h.sqrMagnitude < 1e-6f) return trueDir;
+            h.Normalize();
+            float r = lim * Mathf.Deg2Rad;
+            return h * Mathf.Cos(r) + Vector3.up * Mathf.Sin(r);
+        }
+
+        public const string Header ="t,source,distanceM,trueAz,heardAz,transmission,gain,enclosed,clip,heardEl,outVolume,occlFactor,mixer,spatialBlend,spatialize,reverbZoneMix,playing,agree,trust,floorBetween";
 
         public static string Summary() =>
-            $"DISTANT GUNFIRE THROUGH OPENINGS (9k {(Plugin.DistantThroughOpeningsOn.Value ? "ON" : "off")}): sounds handled {Moved} ({CaughtAtStart} caught as they started, {Dropped} pooled sources let go for a near or on-map sound), at once max {MaxAtOnce}  (distant.csv)\n";
+            $"DISTANT GUNFIRE THROUGH OPENINGS (9k {(Plugin.DistantThroughOpeningsOn.Value ? "ON" : "off")}): sounds handled {Moved} ({CaughtAtStart} caught as they started, {Dropped} pooled sources let go for a near or on-map sound), at once max {MaxAtOnce}" +
+            (Plugin.SteadyOpenSpaces.Value && SteadyN > 0 ? $"; steady in open spaces: moved {TrustSum / SteadyN:0.00} of the way on average indoors" : "") + "  (distant.csv)\n";
     }
 }

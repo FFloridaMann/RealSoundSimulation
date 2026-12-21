@@ -17,7 +17,7 @@ namespace RealSoundSimulation
     {
         public const string Guid = "com.ffloridamann.realsoundsimulation";
         public const string OldGuid = "ffloridamann.realsoundsimulation"; // before 0.9.0
-        public const string Version = "0.9.3";
+        public const string Version = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -53,6 +53,12 @@ namespace RealSoundSimulation
         internal static ConfigEntry<bool> RoofRainFromProbe;
         internal static ConfigEntry<bool> RainFromOpenings;
         internal static ConfigEntry<bool> DistantThroughOpeningsOn;
+        internal static ConfigEntry<bool> SteadyOpenSpaces; // 0.9.4: gunfire direction steady in open spaces (6.1, 9k)
+        internal static ConfigEntry<bool> FarGunsInsideOn; // 0.9.4: far gunfire while you're inside
+        internal static ConfigEntry<float> FarGunsFullDb, FarGunsExtraDb, FarGunsThinWalls, FarGunsBarrierDb, FarGunsBlendFromM, FarGunsBlendToM;
+        internal static ConfigEntry<bool> FarGunsShooterInOn; internal static ConfigEntry<float> FarGunsShooterExitDb, FarGunsShooterRoomDb;
+        internal static ConfigEntry<bool> FarGunsOutdoorsOn; // 0.9.4 step 3: both outdoors
+        internal static ConfigEntry<float> FarGunsOutMaxDb, FarGunsOutFullDb, FarGunsOutExtraDb, FarGunsOutTreeDb, FarGunsOutBlendFromM, FarGunsOutBlendToM;
 
         internal static ConfigEntry<bool> GunMixerOn;
         internal static ConfigEntry<float> GunMuffleAbove;
@@ -284,6 +290,24 @@ namespace RealSoundSimulation
             BotEchoLengthS = Bind(s03, "Echoes - length s", 2.5f, "How long each echo lasts. It fades over the second half. Was 6.3o.", R(0.5f, 5f), adv);
             OffMapOn = Bind(s03, "Distant - off-map sounds outdoors", true, "Sounds placed off the map's sound grid, like distant battles from ambient gunfire mods, count as outdoors instead of fully blocked. Was 4.", null, adv);
             DistantThroughOpeningsOn = Bind(s03, "Distant - gunfire through openings", true, "Indoors, distant off-map battles come through the windows and doors that face them. Needs Distant - off-map sounds outdoors. Was 9k.", null, adv);
+            SteadyOpenSpaces = Bind(s03, "Direction - steady in open spaces", true, "Gunshots moved to the opening they reach you through (bots, and distant battles indoors) keep a steady direction: the opening is averaged over about a second, a distant battle never comes from more than 30 degrees above or below where it really is, and where openings are all around you (an unfinished building) the shot stays nearer its true direction, still muffled by how much gets in. A bot a floor above or below still comes from the stairs or opening it reaches you through. Off = the 0.9.3 way.", null, adv);
+            FarGunsInsideOn = Bind(s03, "Far guns inside - on", true, "Inside a building, gunfire from outside 30 m and further away is muffled and quieter by how much of it really reaches you: open doors and windows facing the fight let it in, deep inside behind walls it comes through as a dull boom, thin sheds let more through than concrete. Off = the game alone, which treats a far fight as nearly open air wherever you stand inside.");
+            FarGunsFullDb = Bind(s03, "Far guns inside - full muffling at dB", 15f, "How much loss on the way in counts as fully muffled. Lower = muffled sooner.", R(6f, 30f), adv);
+            FarGunsExtraDb = Bind(s03, "Far guns inside - extra quieter dB", 10f, "How much quieter a fully muffled far shot gets, on top of the game's own muffling (about 4 dB). 0 = only muffled, not quieter.", R(0f, 20f), adv);
+            FarGunsThinWalls = Bind(s03, "Far guns inside - thin walls let through", 0.15f, "How much sound thin walls (planks, sheet metal) let through, as a share of open air. Concrete counts as none.", R(0f, 0.5f), adv);
+            FarGunsBarrierDb = Bind(s03, "Far guns inside - building in the way dB", 6f, "Extra loss when the opening that faces the fight looks out at another building or a hill.", R(0f, 15f), adv);
+            FarGunsBlendFromM = Bind(s03, "Far guns inside - blend from m", 30f, "Closer than this the game alone decides. Between this and the next setting the two are blended.", R(10f, 150f), adv);
+            FarGunsBlendToM = Bind(s03, "Far guns inside - blend to m", 80f, "From this distance on, how much gets in decides in full.", R(20f, 300f), adv);
+            FarGunsShooterInOn = Bind(s03, "Far guns inside - shooters in other buildings", true, "A far shooter inside another building: the shot has to get out of their building and into yours, so it is muffled more, by how deep inside they are and whether doors on their side are closed. A shooter in your own building is left to the game.", null, adv);
+            FarGunsShooterExitDb = Bind(s03, "Far guns inside - shooter in a building dB", 8f, "Loss for a shot getting out of the shooter's building through its door or window, compared with the same shot fired outdoors.", R(0f, 20f), adv);
+            FarGunsShooterRoomDb = Bind(s03, "Far guns inside - each room further in dB", 6f, "Extra loss for each doorway the shot passes inside the shooter's building before it gets outside. Closed doors add more.", R(0f, 15f), adv);
+            FarGunsOutdoorsOn = Bind(s03, "Far guns outdoors - on", true, "Outdoors, a far shot behind a building or hill is muffled by how far the sound has to bend over or around it, measured steadily out to 1000 m, so it no longer flips between muffled and clear from shot to shot. Tree trunks and posts only take a little off. Off = the game alone.");
+            FarGunsOutMaxDb = Bind(s03, "Far guns outdoors - most dB a building or hill takes off", 20f, "The most a building or hill between you and the shooter can take off. Real barriers rarely do more than about 20 dB.", R(5f, 30f), adv);
+            FarGunsOutFullDb = Bind(s03, "Far guns outdoors - full muffling at dB", 15f, "How much loss counts as fully muffled. Lower = muffled sooner.", R(6f, 30f), adv);
+            FarGunsOutExtraDb = Bind(s03, "Far guns outdoors - extra quieter dB", 10f, "How much quieter a fully muffled far shot gets, on top of the game's own muffling. 0 = only muffled, not quieter.", R(0f, 20f), adv);
+            FarGunsOutTreeDb = Bind(s03, "Far guns outdoors - each tree or post dB", 0.5f, "Loss for each tree trunk or post on the straight line between you and the shooter (up to 12 counted).", R(0f, 3f), adv);
+            FarGunsOutBlendFromM = Bind(s03, "Far guns outdoors - blend from m", 10f, "Closer than this the game alone decides. Between this and the next setting the two are blended.", R(10f, 150f), adv);
+            FarGunsOutBlendToM = Bind(s03, "Far guns outdoors - blend to m", 30f, "From this distance on, the measured detour decides in full.", R(20f, 300f), adv);
 
             // 04 | EXPLOSIONS: SOUND
             BlastOpeningOn = Bind(p01, "Explosions - direction from the doorway", true, "An explosion in another room, and its grenade's bounces, come from the doorway, window or stairwell they reach you through. Was 6.4.", pub: 6);
@@ -473,6 +497,7 @@ namespace RealSoundSimulation
             Safe("fix 3c own gunshot blend", () => GunEnvironmentBlend.Apply(Harmony));
             Safe("fix 4 off-map sounds", () => OffMapFix.Apply(Harmony));
             Safe("9k distant gunfire through openings", () => DistantThroughOpenings.Apply(Harmony));
+            Safe("far guns inside", () => FarGunsInside.Apply(Harmony)); // 0.9.4
             Safe("fix 6 own gun echoes", () => OwnEchoes.Apply(Harmony));
             Safe("fix 7 rain dropout", () => RainDropoutFix.Apply(Harmony));
             Safe("fix 8 ambience mix", () => AmbienceMix.Apply(Harmony));
@@ -592,7 +617,7 @@ namespace RealSoundSimulation
             $"5 own reverb boost {OwnReverbBoostDb.Value:+0.0;-0.0;0} dB (+{HardRoomReverbDb.Value:0} in hard rooms) | probe {(ProbeOn.Value ? "on" : "off")} | " +
             $"fix4 off-map {(OffMapOn.Value ? "ON" : "off")} | fix7 rain dropout {(RainFixOn.Value ? "ON" : "off")} | fix8 openings {(ExposureMixOn.Value ? $"ON (cue {DirectionCueStrength.Value:0.00}, roof rain {RoofRainUnderFloors.Value:0.00}, glass {ThroughGlass.Value:0.00}, indoor fade {IndoorFadeNearOpenings.Value:0.00}, openings {OpeningShare.Value:0.00}{(OpeningHrtf.Value ? " HRTF" : "")})" : "off")} | exposure probe {(ExposureProbeOn.Value ? "on" : "off")} | " +
             $"fix6 echoes {(EchoOn.Value ? $"ON ({EchoLevelDb.Value:+0.0;-0.0;0} dB, max {EchoMaxTaps.Value}, directivity {EchoDirectivityDb.Value:0} dB, far {(EchoFar.Value ? "on" : "off")}, hard rooms +{EchoHardRoomDb.Value:0} dB, surfaces {(EchoMeasuredSurfaces.Value ? "measured" : "hand-set")})" : "off")} | " +
-            $"probe v2 {(AcousticProbeOn.Value ? "on" : "off")}: fix9 ambience {(AmbienceV2On.Value ? $"ON (directional {BedDirectional.Value:0.00} {BedMode.Value}, glass {GlassLossDb.Value:0} dB, build-up {RoomBuildUp.Value:0.00}, guided {(GuidedRays.Value ? "on" : "off")}, rays {RayQualityCfg.Value}, direction x{DirectionStrength.Value:0.00}, roof rain {(RoofRainFromProbe.Value ? "probe" : "floors")}, rain from openings {(RainFromOpenings.Value ? "on" : "off")}, surfaces {(ProbeMeasuredSurfaces.Value ? "measured" : "hand-set")}, roof floors {(RoofCountsFloors.Value ? $"counted x{RoofFloorLossScale.Value:0.00}" : "old rule")}, roof material {RoofRainByMaterial.Value:0.00}, reacts to changes {(ProbeChangeDetect.Value ? "on" : "off")}, roof rain level {RoofRainLevel.Value:0.00}, shaft loss {RoofRainShaftLoss.Value:0.0} dB/m, low-detail floors {(RoofCountsLowDetail.Value ? "on" : "off")}, wide floors only {(RoofFloorsWide.Value ? "on" : "off")}, roof rain in outdoor spots {(RoofRainOutdoorSpots.Value ? "on" : "off")}, roof rain from a roof beside you {(RoofRainNear.Value ? "on" : "off")}, roof rain wide overhead {(RoofRainWideOverhead.Value ? "on" : "off")}, roof rain one player {(RoofRainOnePlayer.Value ? "on" : "off")}, roof rain height {(RoofRainHeight.Value ? "on" : "off")}, small shells no hum {(SmallShellNoHum.Value ? "on" : "off")}, no-rain rooms {(RoofRainNoRainRooms.Value ? "on" : "off")})" : "off")}, 9k distant gunfire through openings {(DistantThroughOpeningsOn.Value ? "ON" : "off")}, fix9a gunshots {(GunV2On.Value ? "ON" : "off")}";
+            $"probe v2 {(AcousticProbeOn.Value ? "on" : "off")}: fix9 ambience {(AmbienceV2On.Value ? $"ON (directional {BedDirectional.Value:0.00} {BedMode.Value}, glass {GlassLossDb.Value:0} dB, build-up {RoomBuildUp.Value:0.00}, guided {(GuidedRays.Value ? "on" : "off")}, rays {RayQualityCfg.Value}, direction x{DirectionStrength.Value:0.00}, roof rain {(RoofRainFromProbe.Value ? "probe" : "floors")}, rain from openings {(RainFromOpenings.Value ? "on" : "off")}, surfaces {(ProbeMeasuredSurfaces.Value ? "measured" : "hand-set")}, roof floors {(RoofCountsFloors.Value ? $"counted x{RoofFloorLossScale.Value:0.00}" : "old rule")}, roof material {RoofRainByMaterial.Value:0.00}, reacts to changes {(ProbeChangeDetect.Value ? "on" : "off")}, roof rain level {RoofRainLevel.Value:0.00}, shaft loss {RoofRainShaftLoss.Value:0.0} dB/m, low-detail floors {(RoofCountsLowDetail.Value ? "on" : "off")}, wide floors only {(RoofFloorsWide.Value ? "on" : "off")}, roof rain in outdoor spots {(RoofRainOutdoorSpots.Value ? "on" : "off")}, roof rain from a roof beside you {(RoofRainNear.Value ? "on" : "off")}, roof rain wide overhead {(RoofRainWideOverhead.Value ? "on" : "off")}, roof rain one player {(RoofRainOnePlayer.Value ? "on" : "off")}, roof rain height {(RoofRainHeight.Value ? "on" : "off")}, small shells no hum {(SmallShellNoHum.Value ? "on" : "off")}, no-rain rooms {(RoofRainNoRainRooms.Value ? "on" : "off")})" : "off")}, 9k distant gunfire through openings {(DistantThroughOpeningsOn.Value ? "ON" : "off")}, steady in open spaces {(SteadyOpenSpaces.Value ? "on" : "off")}, far guns inside {(FarGunsInsideOn.Value ? $"ON (full {FarGunsFullDb.Value:0} dB, extra {FarGunsExtraDb.Value:0} dB, thin {FarGunsThinWalls.Value:0.00}, in the way {FarGunsBarrierDb.Value:0} dB, blend {FarGunsBlendFromM.Value:0}-{FarGunsBlendToM.Value:0} m, other buildings {(FarGunsShooterInOn.Value ? $"on {FarGunsShooterExitDb.Value:0}+{FarGunsShooterRoomDb.Value:0} dB" : "off")})" : "off")}, far guns outdoors {(FarGunsOutdoorsOn.Value ? $"ON (most {FarGunsOutMaxDb.Value:0} dB, full {FarGunsOutFullDb.Value:0} dB, extra {FarGunsOutExtraDb.Value:0} dB, trees {FarGunsOutTreeDb.Value:0.0} dB, blend {FarGunsOutBlendFromM.Value:0}-{FarGunsOutBlendToM.Value:0} m)" : "off")}, fix9a gunshots {(GunV2On.Value ? "ON" : "off")}";
 
         internal static void Safe(string what, Action a)
         {

@@ -46,18 +46,17 @@ About **2% FPS** (122 instead of 125 on a Ryzen 7 9800X3D, Factory with 8 bots) 
   - some semi-auto guns (the ADAR 2-15 most clearly) have a slight static at the end of their tails after quick single shots;
   - the G36 doesn't blend its indoor and outdoor recordings;
   - with Bring Back Concussion, crossing a doorway as your hearing comes back can leave the indoor ambience at the old level for a while;
-  - gunshots farther than about 100 m are heard at full through the walls of the building you're in (the game doesn't muffle sounds beyond its own range); to be fixed in 0.9.4;
   - on Icebreaker (Manimal's custom map), outdoor ambience didn't fade smoothly at doorways before 0.9.3, and the map stuttered with this mod before 0.9.2.
 
 ## Roadmap
 
 **Not in 0.9.0 or 0.9.1: footsteps and everyday sounds.** Footsteps, gear, looting, healing and eating play as recorded, and the switch **General - footsteps and handling like EFT 1.0** (01 FEATURES, on by default) picks how: on uses Sound Engine Backport's backported EFT 1.0 footstep settings (distances, stereo spread and 3D), off is vanilla SPT. The simulated version, heard through doorways, muffled by walls and floors and placed above or below you, is built but held back until it sounds right. It comes after 1.0.
 
-- **0.9.0 (out now):** the first public beta.
+- **0.9.0:** the first public beta.
 - **0.9.1:** fixes only. The debug overlay (F9, clashed with Fika) and ray view (F11) are gone from the public build, and the bug report key (F10) only works while bug report logs are on.
 - **0.9.2:** fixes the stutter on custom maps without the game's ambience blender, such as Icebreaker.
 - **0.9.3:** less mod work as a raid starts; outdoor wind and rain keep their low end; broken windows let sound through; Icebreaker's doorways fade smoothly; no building hum in small open shacks and containers; roof rain reworked (train cars, yard containers, canopies, doorways, roof material and height, none under concrete overpasses or in basements).
-- **0.9.4 (next):** far gunshots muffled through your own building's walls.
+- **0.9.4 (out now):** far gunfire muffled through your own building's walls, by the real detour over hills and buildings outdoors, and more for a shooter inside another building; steadier gunfire direction in open buildings.
 - **1.0:** better raid start loading, final testing, polishing, bug fixes from your beta reports, and fixes for any Fika issues you report.
 - **After 1.0, in order:** weather, a headsets revamp (each headset protects and sounds as it's really built), **footsteps and everyday sounds**, bots feeling blasts too, the crack of passing bullets, and room reverb for other guns (a shot in a big hall next door brings the hall's reverb).
 

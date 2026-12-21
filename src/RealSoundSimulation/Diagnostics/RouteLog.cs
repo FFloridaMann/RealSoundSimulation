@@ -21,7 +21,7 @@ namespace RealSoundSimulation.Diagnostics
     //   notComputed the calculator hasn't run for this room pair yet    busy  its job is still running this frame
     internal static class RouteLog
     {
-        public const string Header = "t,clock,shooterId,reason,straightM,los,dy,sourceRoom,listenerRoom,reversed,routes,bestCost,secondCost,pathM,portals,nearX,nearY,nearZ,nearPortalM,closure,trueAz,portalAz,angleDeg,prop,occl,routeChanged,movedDeg,dullHz";
+        public const string Header = "t,clock,shooterId,reason,straightM,los,dy,sourceRoom,listenerRoom,reversed,routes,bestCost,secondCost,pathM,portals,nearX,nearY,nearZ,nearPortalM,closure,trueAz,portalAz,angleDeg,prop,occl,routeChanged,movedDeg,dullHz,pull,openSpace";
 
         private const float PerGunS = 0.25f, ChangedM = 1.5f, ChangedWithinS = 3f, NoCost = 1e30f;
 
@@ -126,7 +126,9 @@ namespace RealSoundSimulation.Diagnostics
             DiagLog.AppendF(sb, c.OcclusionEffect, 3); sb.Append(',');
             DiagLog.AppendB(sb, changed); sb.Append(',');
             DiagLog.AppendF(sb, Fixes.PortalPositioning.MovedDeg(w), 0); sb.Append(','); // 0.6.24: where 6.1 actually put it
-            DiagLog.AppendF(sb, Fixes.PortalPositioning.DullHz(w), 0); // 0.6.40: 6.1b's cutoff, 0 = not dulled
+            DiagLog.AppendF(sb, Fixes.PortalPositioning.DullHz(w), 0); sb.Append(','); // 0.6.40: 6.1b's cutoff, 0 = not dulled
+            DiagLog.AppendF(sb, Fixes.PortalPositioning.PullNow(w), 2); sb.Append(','); // 0.9.4: eased pull towards the opening
+            DiagLog.AppendF(sb, Fixes.PortalPositioning.OpenNow(w), 2); // 0.9.4: taken off it for openings all round
             DiagLog.EndRow("routes.csv");
         }
 

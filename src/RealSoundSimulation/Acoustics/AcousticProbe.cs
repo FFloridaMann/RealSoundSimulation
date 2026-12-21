@@ -269,6 +269,7 @@ namespace RealSoundSimulation.Acoustics
             Valid = false; Level = Room = Size = HardRoom = Rt60 = MeanFreePath = float.NaN;
             MuzzleRoom = MuzzleSize = MuzzleCoverage = MuzzleHardRoom = float.NaN; _muzzleTime = -10f;
             for (int i = 0; i < Results.Length; i++) Results[i] = default;
+            for (int i = 0; i < SteadyBins; i++) { SteadyHas[i] = false; SteadyV[i] = Vector3.zero; SteadyL[i] = 0f; SteadySeen[i] = 0f; }
             for (int i = 0; i < M; i++) { Latest[i] = default; PtN[i] = 0; HitN[i] = 0; }
             for (int i = 0; i < HitCol.Length; i++) HitCol[i] = null;
             for (int i = 0; i < MaxLobes; i++) Lobes[i] = default;
@@ -1013,6 +1014,85 @@ namespace RealSoundSimulation.Acoustics
         // the building's sound arrives.
         public static float Through(Vector3 s, out Vector3 dir)
         {
+            if (!ThroughCore(s, out Vector3 mean, out float ld)) { dir = Arrival; return float.IsNaN(Level) ? 1f : Level; }
+            float t = Mathf.Clamp01(ld + Tail);
+            Vector3 v2 = (mean.sqrMagnitude > 1e-12f ? mean.normalized * ld : Vector3.zero) + Arrival * (Tail * 0.5f);
+            dir = v2.sqrMagnitude > 1e-10f ? v2.normalized : Arrival;
+            return t;
+        }
+
+        // 0.9.4 "Direction - steady in open spaces" (user, 16 Nov 2026, Customs raid_20261116_161232 tag 1, in the unfinished
+        // concrete building: bot gunfire "360" depending on where they stood and looked). 9k's direction for a bot 105 m out and a
+        // battle 615 m out moved every 0.25 s - half the steps 18 deg or more, a tenth 91 deg or more, 59 deg up on average - while
+        // the true direction held still. Through() reads only the last two sweeps, and with exits scattered all round they change a
+        // lot from sweep to sweep. This keeps, per compass bearing (16 bins, world), the paths' mean direction averaged over about
+        // a second, as a vector whose length says how much they agree: one doorway = long (near 1), exits all round or jumping from
+        // sweep to sweep = short. Callers move a sound only as far as SteadyTrust(agree) allows, so a scattered estimate falls back
+        // to the true direction (still at the level that gets in) instead of wandering. Bins in world space: turning changes nothing.
+        private const int SteadyBins = 16;
+        private const float SteadyTau = 1f, SteadyStaleS = 3f;
+        public const float AgreeLow = 0.2f, AgreeHigh = 0.5f; // single sweeps over 139 logged tags: median 0.58, a quarter under 0.43
+        private static readonly Vector3[] SteadyV = new Vector3[SteadyBins];
+        private static readonly float[] SteadyL = new float[SteadyBins], SteadySeen = new float[SteadyBins];
+        private static readonly bool[] SteadyHas = new bool[SteadyBins];
+
+        public static float SteadyTrust(float agree) => Mathf.InverseLerp(AgreeLow, AgreeHigh, agree);
+
+        public static float ThroughSteady(Vector3 s, out Vector3 dir, out float agree)
+        {
+            if (!ThroughCore(s, out Vector3 mean, out float ld)) { dir = Arrival; agree = 1f; return float.IsNaN(Level) ? 1f : Level; }
+            int b = Mathf.FloorToInt((Mathf.Atan2(s.x, s.z) * Mathf.Rad2Deg + 360f + 180f / SteadyBins) / (360f / SteadyBins)) % SteadyBins;
+            float now = Time.time, dt = now - SteadySeen[b];
+            if (!SteadyHas[b] || dt > SteadyStaleS) { SteadyV[b] = mean; SteadyL[b] = ld; SteadyHas[b] = true; SteadySeen[b] = now; }
+            else if (dt > 0f)
+            {
+                float k = 1f - Mathf.Exp(-dt / SteadyTau);
+                SteadyV[b] = Vector3.Lerp(SteadyV[b], mean, k); SteadyL[b] = Mathf.Lerp(SteadyL[b], ld, k); SteadySeen[b] = now;
+            }
+            Vector3 v = SteadyV[b];
+            agree = Mathf.Clamp01(v.magnitude);
+            float lds = SteadyL[b];
+            Vector3 v2 = (agree > 1e-6f ? v / v.magnitude * lds : Vector3.zero) + Arrival * (Tail * 0.5f);
+            dir = v2.sqrMagnitude > 1e-10f ? v2.normalized : Arrival;
+            return Mathf.Clamp01(lds + Tail);
+        }
+
+        // 0.9.4: is a floor or ceiling the first thing on the straight line from you towards p (within maxM)? Then a sound from
+        // there comes round by the stairs, a shaft or the building's edge, never along that line through the slab.
+        public static bool FloorBetween(Vector3 from, Vector3 p, float maxM)
+        {
+            Vector3 d = p - from;
+            float len = d.magnitude;
+            if (len < 0.5f) return false;
+            if (!CountedRay.Raycast(from, d / len, out RaycastHit h, Mathf.Min(len, maxM), EnclosureProbe.CurrentMask(), QueryTriggerInteraction.Ignore)) return false;
+            return Mathf.Abs(h.normal.y) > 0.7f;
+        }
+
+        // 0.9.4 "far guns while you're inside": the exit point (window, door, edge) of the escaping path that lets most of the
+        // sound from horizontal direction s in, the same weighting as ThroughCore but side openings facing it only. False when
+        // no escaping path faces that way.
+        public static bool BestExitToward(Vector3 s, out Vector3 exitPt)
+        {
+            float best = 0f; exitPt = default;
+            for (int i = 0; i < Results.Length; i++)
+            {
+                ref Result r = ref Results[i];
+                if (r.Fate == Fate.None || !r.HasExit) continue;
+                float e = (r.Direct + r.Reflected) * r.W;
+                if (e <= 0f) continue;
+                float h = Mathf.Sqrt(r.Out.x * r.Out.x + r.Out.z * r.Out.z);
+                float c = h > 1e-4f ? (r.Out.x * s.x + r.Out.z * s.z) / h : 0f;
+                if (c <= 0f) continue;
+                float g = e * h * c * c;
+                if (g > best) { best = g; exitPt = r.ExitPt; }
+            }
+            return best > 0f;
+        }
+
+        // The paths' mean direction towards horizontal direction s (length = how much they agree, 0..1) and the level that gets in
+        // before the build-up (ld); false when the probe has nothing.
+        private static bool ThroughCore(Vector3 s, out Vector3 mean, out float ld)
+        {
             float l = 0f; Vector3 acc = Vector3.zero; int n = 0;
             for (int i = 0; i < Results.Length; i++)
             {
@@ -1037,12 +1117,10 @@ namespace RealSoundSimulation.Acoustics
                 if (r.HasExit) { Vector3 v = r.ExitPt - _listener; if (v.sqrMagnitude > 0.25f) d = v.normalized; }
                 acc += d * g;
             }
-            if (n == 0 || !Valid) { dir = Arrival; return float.IsNaN(Level) ? 1f : Level; }
-            float ld = Mathf.Clamp01(6f * l / n);
-            float t = Mathf.Clamp01(ld + Tail);
-            Vector3 v2 = (acc.sqrMagnitude > 1e-12f ? acc.normalized * ld : Vector3.zero) + Arrival * (Tail * 0.5f);
-            dir = v2.sqrMagnitude > 1e-10f ? v2.normalized : Arrival;
-            return t;
+            mean = l > 0f ? acc / l : Vector3.zero;
+            if (n == 0 || !Valid) { ld = 0f; return false; }
+            ld = Mathf.Clamp01(6f * l / n);
+            return true;
         }
 
         private static bool RoofAbove(Vector3 end, int block)

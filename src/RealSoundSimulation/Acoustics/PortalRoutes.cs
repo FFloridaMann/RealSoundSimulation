@@ -22,6 +22,9 @@ namespace RealSoundSimulation.Acoustics
             public uint Pair;
             public float BestCost, SecondCost, Path, Closure;
             public Vector3 Near; // the opening nearest the listener
+            // 0.9.4: walking the route from the shooter's end - does it pass outdoors (another building), the first opening to
+            // outdoors (where the sound leaves the shooter's building), the openings passed inside before it and their closure.
+            public bool ViaOutdoor; public int ShooterInner; public float ShooterClosure; public Vector3 ShooterExit;
         }
 
         // heldRoute/heldPair/hysteresis: keep the route already in use unless the game's best beats it by more than hysteresis.
@@ -79,6 +82,22 @@ namespace RealSoundSimulation.Acoustics
                 r.Near = new Vector3(node.Position.x, node.Position.y, node.Position.z);
                 r.Closure = node.PortalClosureLevel;
                 r.Found = true;
+            }
+            if (first >= 0)
+            {
+                int from = r.Reversed ? last : first, step = r.Reversed ? -1 : 1;
+                for (int n = from; n >= first && n <= last; n += step)
+                {
+                    AudioNode node = s._routeNodesData[n];
+                    r.ShooterClosure += node.PortalClosureLevel;
+                    if (node.IsFrontRoomOutdoor || node.IsBackRoomOutdoor)
+                    {
+                        r.ViaOutdoor = true;
+                        r.ShooterExit = new Vector3(node.Position.x, node.Position.y, node.Position.z);
+                        break;
+                    }
+                    r.ShooterInner++;
+                }
             }
             return r;
         }

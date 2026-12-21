@@ -2,6 +2,15 @@
 
 What changed, as you'd notice it in game. The full technical log is [docs/dev/CHANGELOG-DETAILED.md](docs/dev/CHANGELOG-DETAILED.md).
 
+## 0.9.4 beta
+
+- **Far gunfire is muffled through your own building's walls.** Beyond about 100 m the game stops muffling sounds at all, so a rifle 500 m away came through a cabin's wooden walls at full. Now, inside a building, gunfire from 30 m and further is muffled and quieter by how much of it really gets in: open doors and windows facing the fight let it in, deep inside behind walls it's a dull boom, and thin sheds let more through than concrete. If the opening facing the fight looks out at another building or a hill, that takes a little more off, and it holds steady instead of flickering.
+- **A shooter inside another building sounds further inside.** The shot has to get out of their building and into yours, so it's muffled more by how many rooms deep they are and whether the doors on their side are closed. A shooter in your own building is left to the game.
+- **Outdoors, far shots behind a building or hill are muffled by the real detour.** The sound has to bend over or around what's in the way, and the further it has to go out of its way the duller and quieter it gets, out to 1 km. Before, the game's own reading flipped between muffled and clear from shot to shot. Tree trunks and posts only take a little off, so open forest isn't muffled like a wall. A shot that only just grazes the edge of a rock or rise is barely touched, and moving along that edge no longer makes it flick quieter and back.
+- **Shots the game skipped are muffled too.** Some far bots fire while the game treats them as out of range, so their shots never got any muffling. They now get the same treatment, indoors and out.
+- **Gunfire keeps a steady direction in open spaces.** In an unfinished building with openings all around, a bot's gunfire could swing around you from shot to shot. The direction is now averaged over about a second, and where the openings are everywhere the shot stays nearer its true direction, still muffled by how much gets in. A bot a floor above or below still comes from the stairs or opening it reaches you through.
+- **New settings** (developer build, F12 → 03): **Far guns inside - on**, **Far guns outdoors - on** and **Direction - steady in open spaces** switch these off to get the 0.9.3 sound. The others tune how much each part takes off.
+
 ## 0.9.3 beta
 
 - **Outdoor wind and rain have their low end back.** About 20 seconds into every raid, the mod cut everything below 1 kHz from the outdoor ambience (wind, rain, the day and night outdoor sound and distant vehicles), outdoors too. Now nothing is cut; walls still muffle the high end.

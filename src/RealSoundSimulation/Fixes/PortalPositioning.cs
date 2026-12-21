@@ -31,6 +31,13 @@ namespace RealSoundSimulation.Fixes
     //
     // 6.8b (0.6.51): a bot firing behind something when the room map has you both outdoors has no route, so it uses CornerSearch: re-read every 0.5 s while it fires, the first
     // answer after a pause finished in the same frame (a few a second at most) so the first shot isn't heard from the wrong side. Position and tone only.
+    //
+    // 0.9.4 "Direction - steady in open spaces" (user, 16 Nov 2026, Customs tag 1 in the unfinished concrete building: two bots
+    // 105-127 m out sounded like they came from everywhere): the pull towards the opening followed the game's propagation effect
+    // shot by shot (0.06-0.38 within seconds there, so 20-100% of the way to the opening); it now eases over a second per gun.
+    // And where the probe's paths towards the gun come in from all round you (AcousticProbe.ThroughSteady's agreement), the
+    // shot stays nearer its true direction, still dulled by its route - unless a floor or ceiling is the first thing on the
+    // straight line and the gun is more than 2 m above or below you: then the stairs or opening on its route is right.
     [DefaultExecutionOrder(32000)]
     internal class PortalPositioning : MonoBehaviour
     {
@@ -60,6 +67,7 @@ namespace RealSoundSimulation.Fixes
             public int JobSerial;
             public float NextCorner, LastAnswer = -100f;
             public uint HeldPair;
+            public float Pull, Open; public bool PullInit, FloorBetween; // 0.9.4
         }
 
         private static readonly List<Gun> Guns = new List<Gun>();
@@ -67,6 +75,8 @@ namespace RealSoundSimulation.Fixes
         private static readonly Dictionary<GameObject, AudioLowPassFilter> Filters = new Dictionary<GameObject, AudioLowPassFilter>(); // by object: a filter acts on every source on it
 
         public static int Tracked, RouteChanges, HeldBack, GunCornerFound, GunCornerNone;
+        public static long OpenFrames; public static double OpenSum; // 0.9.4: frames the open-space rule held a gun back, and by how much
+        private const float PullS = 1f, FloorDyM = 2f;
         public static long MovedFrames, DullFrames, StepAsideFrames;
         public static double MovedSum, DullLogSum;
         public static float MaxMoved, MinCut = DullOffHz;
@@ -85,6 +95,7 @@ namespace RealSoundSimulation.Fixes
             Filters.Clear();
             Guns.Clear(); ByKey.Clear();
             GunCornerFound = GunCornerNone = 0;
+            OpenFrames = 0; OpenSum = 0;
             Tracked = RouteChanges = HeldBack = 0; MovedFrames = DullFrames = StepAsideFrames = 0; MovedSum = DullLogSum = 0; MaxMoved = 0f; MinCut = DullOffHz;
         }
 
@@ -111,6 +122,10 @@ namespace RealSoundSimulation.Fixes
         // For routes.csv: how far this gun's voices are from its true direction right now.
         public static float MovedDeg(WeaponSoundPlayer w) => ByKey.TryGetValue(w.GetInstanceID(), out Gun g) ? g.Moved : 0f;
 
+        // 0.9.4, for routes.csv: the eased pull towards the opening, and how much the open-space rule takes off it (0..1)
+        public static float PullNow(WeaponSoundPlayer w) => ByKey.TryGetValue(w.GetInstanceID(), out Gun g) ? g.Pull : 0f;
+        public static float OpenNow(WeaponSoundPlayer w) => ByKey.TryGetValue(w.GetInstanceID(), out Gun g) ? g.Open : 0f;
+
         private static void FirePostfix(WeaponSoundPlayer __instance)
         {
             if (!Wanted) return;
@@ -120,7 +135,7 @@ namespace RealSoundSimulation.Fixes
                 float now = Time.time;
                 if (ByKey.TryGetValue(key, out Gun known))
                 {
-                    if (now - known.LastFire >= DullHoldS) known.NextScan = 0f; // first shot after a pause: the line may have changed
+                    if (now - known.LastFire >= DullHoldS) { known.NextScan = 0f; known.PullInit = false; } // first shot after a pause: the line may have changed
                     known.LastFire = now;
                     return;
                 }
@@ -179,7 +194,17 @@ namespace RealSoundSimulation.Fixes
             {
                 Vector3 toNear = g.Near - listener;
                 float nearM = toNear.magnitude;
-                float blend = (g.Corner ? 1f : Mathf.Clamp01(c.PropagationEffect / FullAtEffect)) * Mathf.Clamp01(nearM / NearFadeM) * Mathf.Clamp01(Plugin.PortalStrength.Value);
+                float pull = g.Corner ? 1f : Mathf.Clamp01(c.PropagationEffect / FullAtEffect);
+                if (Plugin.SteadyOpenSpaces.Value)
+                {
+                    // 0.9.4: eased over a second (set at once on the first shot after a pause), less where the openings are all round
+                    if (!g.PullInit) { g.Pull = pull; g.PullInit = true; }
+                    else g.Pull = Mathf.Lerp(g.Pull, pull, 1f - Mathf.Exp(-dt / PullS));
+                    pull = g.Pull * (1f - g.Open);
+                    if (g.Open > 0.05f) { OpenFrames++; OpenSum += g.Open; }
+                }
+                else { g.Pull = pull; g.Open = 0f; }
+                float blend = pull * Mathf.Clamp01(nearM / NearFadeM) * Mathf.Clamp01(Plugin.PortalStrength.Value);
                 if (blend > 0f && nearM > 0.01f)
                 {
                     dirTarget = Vector3.Slerp(dirGun, toNear / nearM, blend);
@@ -216,12 +241,26 @@ namespace RealSoundSimulation.Fixes
             g.HeldRoute = r.Best; g.HeldPair = r.Pair;
             g.Near = r.Near; g.Path = r.Path; g.Portals = r.Portals; g.HasRoute = true;
 
-            if (Plugin.RouteDullOn.Value && now - g.LastFire < DullHoldS)
+            bool steady = Plugin.SteadyOpenSpaces.Value;
+            if ((Plugin.RouteDullOn.Value || steady) && now - g.LastFire < DullHoldS)
             {
                 Vector3 toGun = g.W.WeaponPosition - listener;
                 float len = toGun.magnitude;
                 int mask = sas.OcclusionSettings != null ? sas.OcclusionSettings.commonSettings.occlusionLayerMask.value : 1;
-                g.Blocked = len > 0.01f && CountedRay.Raycast(listener, toGun / len, out RaycastHit _, len, mask, QueryTriggerInteraction.Ignore);
+                RaycastHit hit = default;
+                g.Blocked = len > 0.01f && CountedRay.Raycast(listener, toGun / len, out hit, len, mask, QueryTriggerInteraction.Ignore);
+                // 0.9.4: a floor or ceiling first on the line, the gun a storey away: its route's stairs or opening is right
+                g.FloorBetween = g.Blocked && Mathf.Abs(toGun.y) > FloorDyM && Mathf.Abs(hit.normal.y) > 0.7f;
+                g.Open = 0f;
+                if (steady && !g.FloorBetween && len > 0.01f)
+                {
+                    Vector3 s = new Vector3(toGun.x, 0f, toGun.z);
+                    if (s.sqrMagnitude > 1e-6f)
+                    {
+                        AcousticProbe.ThroughSteady(s.normalized, out Vector3 _, out float agree);
+                        g.Open = (1f - AcousticProbe.SteadyTrust(agree)) * Mathf.Clamp01(DistantThroughOpenings.Enc());
+                    }
+                }
             }
         }
 
@@ -253,6 +292,7 @@ namespace RealSoundSimulation.Fixes
         {
             g.LastAnswer = now;
             g.HasRoute = g.Corner = g.Blocked = true;
+            g.Open = 0f; g.FloorBetween = false; // round a corner outdoors: the corner is the way
             if (j.Found) { g.Near = j.Near; g.Path = j.Path; g.Portals = j.Corners; GunCornerFound++; }
             else { g.Near = gun; g.Path = len; g.Portals = 2; GunCornerNone++; }
         }
@@ -346,7 +386,8 @@ namespace RealSoundSimulation.Fixes
         private static string PositionSummary()
         {
             if (Tracked == 0) return $"PORTAL POSITIONING (6.1 {(Plugin.PortalPositioningOn.Value ? "ON" : "off")}): no gun moved\n";
-            return $"PORTAL POSITIONING (6.1 {(Plugin.PortalPositioningOn.Value ? "ON" : "off")}, strength {Plugin.PortalStrength.Value:0.00}): {Tracked} guns handled, voices moved for {MovedFrames} gun-frames, on average {(MovedFrames > 0 ? MovedSum / MovedFrames : 0):0} deg from the true direction (max {MaxMoved:0}); route changed {RouteChanges} times, held back by the 0.05 margin {HeldBack} times\n";
+            return $"PORTAL POSITIONING (6.1 {(Plugin.PortalPositioningOn.Value ? "ON" : "off")}, strength {Plugin.PortalStrength.Value:0.00}): {Tracked} guns handled, voices moved for {MovedFrames} gun-frames, on average {(MovedFrames > 0 ? MovedSum / MovedFrames : 0):0} deg from the true direction (max {MaxMoved:0}); route changed {RouteChanges} times, held back by the 0.05 margin {HeldBack} times" +
+                (Plugin.SteadyOpenSpaces.Value ? $"; steady in open spaces: pull eased over {PullS:0} s, openings all round held it back for {OpenFrames} gun-frames (by {(OpenFrames > 0 ? OpenSum / OpenFrames : 0):0.00} on average)" : "") + "\n";
         }
     }
 }

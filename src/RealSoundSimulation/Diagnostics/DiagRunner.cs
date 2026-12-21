@@ -589,6 +589,7 @@ namespace RealSoundSimulation.Diagnostics
             sb.Append(Acoustics.AcousticProbe.Summary());
             sb.Append(AmbienceMix.Summary());
             sb.Append(DistantThroughOpenings.Summary());
+            sb.Append(FarGunsInside.Summary()); // 0.9.4
             sb.Append(GunSoundSource.Summary());
             sb.Append(OutdoorTail.Summary());
             sb.Append(ThroughWall.Summary());

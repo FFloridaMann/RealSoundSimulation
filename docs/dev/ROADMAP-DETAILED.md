@@ -13,7 +13,9 @@ How things work now is in [DESIGN.md](DESIGN.md), and each feature's details in 
 
 0.9 is a beta (13 Nov 2026) so players on other PCs and maps can report what sounds wrong. No new features until 1.0: only fixes, tests and clean-up.
 
-### 0.9.4: far gunshots through your own walls
+### 0.9.4: far gunshots through your own walls (done)
+Done in 0.9.4 as its own fix rather than by widening 9k: `FarGunsInside` and `FarGunsInside.Outdoors` (CHANGELOG-DETAILED, 0.9.4). The original plan:
+
 Woods raid_20261115_192921 mark 5: a Remington 700 at 548 m played at full through a cabin's wooden walls. containers.csv: every container farther than its max distance (about 80-100 m for gunshots) is `OutOfRange` and gets no occlusion (9 of them at 400-815 m at that moment). 9k (`DistantThroughOpenings`) already does the right thing indoors (level from `AcousticProbe.Through` towards the source, moved to the opening, blended by enclosure) but only takes sounds placed off the baked map (`DistantOffMap`). Widen the entry test, at the start (`PlayPostfix`) and per tick, to on-map sounds beyond their source's max distance and 80 m+. Test indoors during a distant fight on Woods or Customs; distant.csv shows each one taken.
 
 ### Beta feedback

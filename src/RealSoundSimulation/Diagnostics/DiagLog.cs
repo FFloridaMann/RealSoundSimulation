@@ -27,6 +27,8 @@ namespace RealSoundSimulation.Diagnostics
             ["rain.csv"] = "t,environment,intensity,clip,targetVolume,gameWouldSilence,fixOn",
             ["rain2.csv"] = Fixes.AmbienceMix.RainHeader,
             ["distant.csv"] = Fixes.DistantThroughOpenings.Header,
+            ["farguns.csv"] = Fixes.FarGunsInside.Header, // 0.9.4
+            ["outdoors.csv"] = Fixes.FarGunsInside.OutdoorsHeader, // 0.9.4 step 3
             ["roomtone.csv"] = Fixes.RoomTone.Header,
             ["humshell.csv"] = Fixes.RoomTone.ShellHeader, // 0.9.3
             ["floors.csv"] = Acoustics.AcousticProbe.FloorsHeader, // 0.9.3

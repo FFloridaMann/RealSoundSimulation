@@ -51,7 +51,7 @@ namespace RealSoundSimulation
             ("route log", RouteLog.Reset, null), ("6.1 portal positioning", PortalPositioning.Reset, null), ("1d first burst", FirstBurstOcclusion.Reset, null),
             ("1e shot overlap", ShotOverlap.Reset, null), ("shot variation", ShotVariation.Reset, null), ("room tail", RoomTail.Reset, null),
             ("0 gun sounds", GunSoundSource.Reset, null), ("3m outdoor tail", OutdoorTail.Reset, null), ("1 gun mixer", GunMixerFix.Reset, null),
-            ("2 obstruction", ObstructionScoreFix.Reset, null), ("4 off-map", OffMapFix.Reset, null), ("9k distant gunfire", DistantThroughOpenings.Reset, null),
+            ("2 obstruction", ObstructionScoreFix.Reset, null), ("4 off-map", OffMapFix.Reset, null), ("9k distant gunfire", DistantThroughOpenings.Reset, null), ("far guns inside", FarGunsInside.Reset, null),
             ("3c own gunshot blend", GunEnvironmentBlend.Reset, null), ("6 own echoes", Acoustics.OwnEchoes.Reset, null),
             ("outdoor exposure", Acoustics.OutdoorExposure.Reset, null), ("probe v2", Acoustics.AcousticProbe.Reset, null), ("7 rain", RainDropoutFix.Reset, null),
             ("8 ambience mix", AmbienceMix.Reset, null), ("3 doorway report", DoorwayBlend.ClearReport, null), ("8g room tone report", RoomTone.ClearReport, null),
