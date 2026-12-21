@@ -29,7 +29,7 @@ About **2% FPS** (122 instead of 125 on a Ryzen 7 9800X3D, Factory with 8 bots) 
 ## Install
 
 1. You need SPT 4.1.
-2. Optional, for the concussion part: [Bring Back Concussion](https://forge.sp-tarkov.com/mod/2550/bring-back-concussion).
+2. Optional, for the concussion part: [Bring Back Concussion](https://forge.sp-tarkov.com/mod/2550/bring-back-concussion) 1.2 or 1.4. With 1.4, its gunshot hearing damage is switched off while this mod runs (both would drive the same hearing controls). Your own settings for it are left as they are.
 3. If you use [Sound Engine Backport](https://sp-mod.com/mod/3314/sound-engine-backport) or [True Acoustics](LINK-HERE), remove them first. This mod already includes Sound Engine Backport's routes between rooms.
 4. Extract the zip into your SPT folder (the one with `EscapeFromTarkov.exe`).
 5. Start the game. Settings are in F12 → **Real Sound Simulation**. Everything is on and tuned by default.

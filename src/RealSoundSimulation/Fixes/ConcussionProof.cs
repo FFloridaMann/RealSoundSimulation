@@ -110,6 +110,14 @@ namespace RealSoundSimulation.Fixes
 
         private static Harmony _h;
         private static MethodInfo _trigger;
+        // 0.9.4: Bring Back Concussion 1.4.0 changed Trigger to take the player, and added "Gunshots Damage Hearing" (on by
+        // default): every shot near you builds up muffling and noise through its HearingMixer, which writes the world low-pass,
+        // the main and guns volumes and the tinnitus sends every frame, the controls MixerOwner runs, and overlaps 5r. While
+        // this mod runs that part is skipped (a prefix on GunshotSoundCutoff.OnGunshot), without touching its settings file.
+        private const string GunshotType = "BringBackConcussion.Patches.GunshotSoundCutoff";
+        private static bool _triggerTakesPlayer, _gunshotSkip;
+        private static string _otherVersion = "";
+        public static int GunshotsSkipped;
         private static bool _reentry;
         private static bool _tried, _active;
         private static ConfigEntry<float> _radius, _fadeEntry;
@@ -132,7 +140,7 @@ namespace RealSoundSimulation.Fixes
         {
             Soft = LeftToMod = Felt = Protected = 0;
             Cracks = 0; _crackUntil = -1f; _nextHeadsetRow = 0f;
-            Concussed = RingOnly = EarsOnly = Dropped = Plain = 0;
+            Concussed = RingOnly = EarsOnly = Dropped = Plain = 0; GunshotsSkipped = 0;
             Waiting.Clear();
             _active = _lpOn = false; CutWorldDb = CutMainDb = 0f;
             TryPatch();
@@ -150,8 +158,12 @@ namespace RealSoundSimulation.Fixes
                 cfg.TryGetEntry("Audio", "Cut Off Sound On Explosion", out _cutEntry);
                 cfg.TryGetEntry("Audio", "Explosion Sound Fade In Time", out _fadeEntry);
                 Type t = info.Instance.GetType().Assembly.GetType(CutType);
+                _otherVersion = info.Metadata.Version?.ToString() ?? "?";
+                SkipGunshotHearing(info.Instance.GetType().Assembly); // 1.4.0+: its own gunshot hearing damage, on the mixer the owner runs
                 _trigger = t != null ? AccessTools.Method(t, "Trigger") : null;
-                if (_trigger == null) { Plugin.Log.LogWarning("6.9h: Bring Back Concussion's sound cut wasn't found, so its own cut will run"); return; }
+                if (_trigger == null) { Plugin.Log.LogWarning($"6.9h: Bring Back Concussion {_otherVersion}: its sound cut wasn't found, so its own cut will run"); return; }
+                _triggerTakesPlayer = _trigger.GetParameters().Length >= 2; // 1.4.0: Trigger(float closeness, Player player); 1.2.0: Trigger(float)
+                Plugin.Log.LogInfo($"6.9h: Bring Back Concussion {_otherVersion} found (cut takes the player: {_triggerTakesPlayer}, its gunshot hearing damage {(_gunshotSkip ? "skipped while this mod runs" : "not in this version")})");
                 _h.Patch(_trigger, prefix: new HarmonyMethod(typeof(ConcussionProof), nameof(TriggerPrefix)));
                 _tinnitusEnd = AccessTools.Field(typeof(BetterAudio), "float_2");
                 Type p = info.Instance.GetType().Assembly.GetType(ProximityType);
@@ -163,6 +175,21 @@ namespace RealSoundSimulation.Fixes
             }
             catch (Exception e) { _trigger = null; DiagRunner.ReportOnce("6.9h soft concussion cut (patch)", e); }
         }
+
+        private static void SkipGunshotHearing(System.Reflection.Assembly asm)
+        {
+            try
+            {
+                Type g = asm.GetType(GunshotType);
+                MethodInfo on = g != null ? AccessTools.Method(g, "OnGunshot") : null;
+                if (on == null) return;
+                _h.Patch(on, prefix: new HarmonyMethod(typeof(ConcussionProof), nameof(GunshotPrefix)));
+                _gunshotSkip = true;
+            }
+            catch (Exception e) { DiagRunner.ReportOnce("Bring Back Concussion gunshot hearing (patch)", e); }
+        }
+
+        private static bool GunshotPrefix() { GunshotsSkipped++; return false; }
 
         private static bool ByPressure => Plugin.ConcussionPressureOn.Value && Plugin.ShockOn.Value && _proximity != null && _radius != null;
 
@@ -265,7 +292,7 @@ namespace RealSoundSimulation.Fixes
                         LeftToMod++;
                         MixerOwner.ShowNormal(); // that mod keeps what it reads now and puts it back later
                         _reentry = true;
-                        try { _trigger.Invoke(null, new object[] { cutEars }); }
+                        try { _trigger.Invoke(null, _triggerTakesPlayer ? new object[] { cutEars, player } : new object[] { cutEars }); }
                         finally { _reentry = false; }
                     }
                 }
@@ -413,6 +440,6 @@ namespace RealSoundSimulation.Fixes
             MixerOwner.Clear(MixBy.Cut);
         }
 
-        public static string Summary() => $"CONCUSSION SOUND CUT (6.9h {(Plugin.SoftCutOn.Value ? $"ON, blast tail {Plugin.BlastTailFadeS.Value:0.0} s, felt {Plugin.FeltThroughCutDb.Value:+0;-0;0} dB" : "off")}): that mod's cut {(_trigger != null ? "found" : "not found or not installed")}; soft cuts {Soft}, left to that mod {LeftToMod}; layers kept through the cut for {Felt} blasts; heard through the cut (6.9t {(Plugin.HeardThroughOn.Value ? $"ON blast {Plugin.BlastHeardDb.Value:0} dB, world {Plugin.WorldHeardDb.Value:0} dB, {Plugin.MuffleHz.Value:0} Hz" : "off")}); crack before the cut (6.9r {(Plugin.CrackOn.Value ? $"ON {Plugin.CrackMs.Value:0} ms" : "off")}) {Cracks}; by pressure (6.9k {(ByPressure ? $"ON, {Plugin.ConcussionPressureDb.Value:+0;-0;0} dB, ears +{Plugin.EarsReachDb.Value:0} dB" : "off or not found")}): concussed {Concussed}, ears only {EarsOnly} (with ringing {RingOnly}), softened by a headset {Protected} (6.9q {Plugin.HeadsetProtectionPct.Value:0}%), walled off {Dropped}, by distance as a fallback {Plain}; your room (6.9n {(Plugin.YourRoomOn.Value ? $"ON, up to +{Plugin.YourRoomDb.Value:0.#} dB" : "off")}) added to {ShockWave.YourRoomAdded}, same room as the blast {ShockWave.YourRoomSame}  (concussion.csv, concdose.csv, blastmix.csv)\n";
+        public static string Summary() => $"CONCUSSION SOUND CUT (6.9h {(Plugin.SoftCutOn.Value ? $"ON, blast tail {Plugin.BlastTailFadeS.Value:0.0} s, felt {Plugin.FeltThroughCutDb.Value:+0;-0;0} dB" : "off")}): that mod's cut {(_trigger != null ? $"found ({_otherVersion})" : "not found or not installed")}{(_gunshotSkip ? $", its gunshot hearing damage skipped for {GunshotsSkipped} shots" : "")}; soft cuts {Soft}, left to that mod {LeftToMod}; layers kept through the cut for {Felt} blasts; heard through the cut (6.9t {(Plugin.HeardThroughOn.Value ? $"ON blast {Plugin.BlastHeardDb.Value:0} dB, world {Plugin.WorldHeardDb.Value:0} dB, {Plugin.MuffleHz.Value:0} Hz" : "off")}); crack before the cut (6.9r {(Plugin.CrackOn.Value ? $"ON {Plugin.CrackMs.Value:0} ms" : "off")}) {Cracks}; by pressure (6.9k {(ByPressure ? $"ON, {Plugin.ConcussionPressureDb.Value:+0;-0;0} dB, ears +{Plugin.EarsReachDb.Value:0} dB" : "off or not found")}): concussed {Concussed}, ears only {EarsOnly} (with ringing {RingOnly}), softened by a headset {Protected} (6.9q {Plugin.HeadsetProtectionPct.Value:0}%), walled off {Dropped}, by distance as a fallback {Plain}; your room (6.9n {(Plugin.YourRoomOn.Value ? $"ON, up to +{Plugin.YourRoomDb.Value:0.#} dB" : "off")}) added to {ShockWave.YourRoomAdded}, same room as the blast {ShockWave.YourRoomSame}  (concussion.csv, concdose.csv, blastmix.csv)\n";
     }
 }

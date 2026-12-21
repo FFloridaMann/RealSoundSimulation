@@ -9,7 +9,7 @@ A simulated audio overhaul for SPT. Instead of playing a recording at a volume, 
 ## Requirements
 
 - SPT 4.1.
-- Optional: [Bring Back Concussion](https://forge.sp-tarkov.com/mod/2550/bring-back-concussion) for the concussion part.
+- Optional: [Bring Back Concussion](https://forge.sp-tarkov.com/mod/2550/bring-back-concussion) 1.2 or 1.4 for the concussion part. With 1.4, its "Gunshots Damage Hearing" is skipped while this mod runs, because both would drive the same hearing controls; its settings file is left as it is.
 - Don't run it alongside [Sound Engine Backport](https://sp-mod.com/mod/3314/sound-engine-backport) or True Acoustics. Sound Engine Backport's routes between rooms are already in the download.
 
 ## Install

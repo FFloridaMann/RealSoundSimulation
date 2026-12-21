@@ -10,6 +10,8 @@ What changed, as you'd notice it in game. The full technical log is [docs/dev/CH
 - **Shots the game skipped are muffled too.** Some far bots fire while the game treats them as out of range, so their shots never got any muffling. They now get the same treatment, indoors and out.
 - **Gunfire keeps a steady direction in open spaces.** In an unfinished building with openings all around, a bot's gunfire could swing around you from shot to shot. The direction is now averaged over about a second, and where the openings are everywhere the shot stays nearer its true direction, still muffled by how much gets in. A bot a floor above or below still comes from the stairs or opening it reaches you through.
 - **New settings** (developer build, F12 → 03): **Far guns inside - on**, **Far guns outdoors - on** and **Direction - steady in open spaces** switch these off to get the 0.9.3 sound. The others tune how much each part takes off.
+- **Works with Bring Back Concussion 1.4.** Its blast hearing cut changed in 1.4, and the mod's fallback call to it would have failed, leaving no cut at all; it now works with 1.2 and 1.4.
+- **Bring Back Concussion 1.4's gunshot hearing damage is switched off while this mod runs.** It muffles your hearing a little more with every shot, through the same hearing controls this mod drives, so the two would fight. Your own settings file for it is left as it is: remove this mod and it works again. Blast concussion and head-hit muffling still come through this mod's soft cut and headset protection, as before.
 
 ## 0.9.3 beta
 
